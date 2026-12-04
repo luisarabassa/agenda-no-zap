@@ -28,12 +28,14 @@ class Banco:
         conexao.row_factory = sqlite3.Row
         return conexao
 
+    # o ? deixa o sqlite colocar o valor sem misturar com o sql e evita sql injection
     def ja_enviada(self, chave):
         conexao = self.conectar()
         linha = conexao.execute("SELECT 1 FROM notificacoes WHERE chave = ?", (chave,)).fetchone()
         conexao.close()
         return linha is not None
 
+    # INSERT OR IGNORE n da erro se a chave ja existir, devolve False nesse caso
     def marcar_enviada(self, chave, tipo, evento_id, mensagem):
         conexao = self.conectar()
         cursor = conexao.execute(
@@ -54,6 +56,7 @@ class Banco:
         conexao.close()
         return cursor.lastrowid
 
+    # apaga o historico antigo pq titulo de evento eh dado pessoal
     def apagar_antigos(self, dias):
         limite = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(timespec="seconds")
         conexao = self.conectar()

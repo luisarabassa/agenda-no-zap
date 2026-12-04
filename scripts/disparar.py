@@ -16,6 +16,7 @@ def main():
     args = parser.parse_args()
 
     try:
+        # historico consulta o motor direto e o resto dispara o webhook do n8n
         if args.historico:
             url = os.getenv("MOTOR_URL_LOCAL", "http://localhost:8000") + "/historico?limite=5"
             resposta = requests.get(url, headers={"X-API-Key": os.environ["MOTOR_API_KEY"]}, timeout=10)

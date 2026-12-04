@@ -16,6 +16,7 @@ def ler_ambiente():
 
     icloud_usuario = os.getenv("ICLOUD_USUARIO", "").strip()
     icloud_senha = os.getenv("ICLOUD_SENHA_APP", "").strip()
+    # o icloud eh opcional mas se preencher um campo tem q preencher o outro
     if bool(icloud_usuario) != bool(icloud_senha):
         raise ConfigInvalida("preencha ICLOUD_USUARIO e ICLOUD_SENHA_APP juntos")
 
@@ -40,6 +41,7 @@ def ler_ambiente():
     }
 
 
+# qualquer erro no yaml vira ConfigInvalida com uma mensagem clara
 def ler_regras(caminho):
     try:
         with open(caminho, encoding="utf-8") as arquivo:

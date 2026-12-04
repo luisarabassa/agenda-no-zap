@@ -50,11 +50,14 @@ def criar_app(ambiente):
     banco = Banco(ambiente["banco"])
     ler_regras(ambiente["regras"])
 
+    # roda antes de todas as rotas e barra quem n mandar a X-API-Key certa
+    # so a /saude fica aberta pro healthcheck do docker
     @app.before_request
     def verificar_chave():
         if request.path == "/saude":
             return None
         chave = request.headers.get("X-API-Key", "")
+        # compare_digest compara sempre no mesmo tempo pra n dar pista de quantos caracteres acertou
         if not hmac.compare_digest(chave.encode(), ambiente["api_key"].encode()):
             return resposta_erro(401, "nao_autorizado", "X-API-Key ausente ou inválida")
         return None
@@ -81,10 +84,13 @@ def criar_app(ambiente):
         if tipo not in TIPOS or not isinstance(eventos_brutos, list) or len(eventos_brutos) > 500:
             return resposta_erro(400, "entrada_invalida", "envie tipo válido e uma lista 'eventos' (máx. 500)")
 
+        # le o yaml de novo a cada chamada entao mudar uma regra vale no proximo ciclo sem reiniciar
         regras = ler_regras(ambiente["regras"])
         momento = agora(regras["fuso"])
         banco.apagar_antigos(DIAS_HISTORICO)
 
+        # os eventos do google chegam do n8n e os do icloud o motor busca sozinho
+        # se o icloud cair os lembretes do google continuam e vai um alerta no lugar
         agendas = ["google"]
         avisos = []
         if ambiente["icloud_usuario"]:
@@ -122,6 +128,8 @@ def criar_app(ambiente):
         if tipo in ["automatico", "lembrete"]:
             avisos += calcular_lembretes(eventos, momento, regras)
 
+        # so devolve o q ainda n foi enviado
+        # o aviso so entra no banco depois q o n8n confirma pelo /confirmar
         novos = [aviso for aviso in avisos if not banco.ja_enviada(aviso["chave"])]
         log.info("processar tipo=%s eventos=%d avisos=%d", tipo, len(eventos), len(novos))
         return jsonify(notificacoes=novos, total_eventos=len(eventos))
@@ -167,6 +175,7 @@ def criar_app(ambiente):
     def erro_http(falha):
         return resposta_erro(falha.code, "erro_http", falha.description)
 
+    # erro inesperado vai pro log e quem chamou recebe so uma mensagem generica sem detalhes internos
     @app.errorhandler(Exception)
     def erro_inesperado(falha):
         log.exception("erro inesperado")

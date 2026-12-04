@@ -6,12 +6,15 @@ NOMES_AGENDA = {"google": "Google", "icloud": "iCloud"}
 MAX_LINHAS_RESUMO = 40
 
 
+# recebe um evento cru (do google ou do icloud ja convertido) e devolve um dict limpo
+# devolve None quando o evento n deve gerar aviso nenhum
 def ler_evento(bruto, regras):
     if not isinstance(bruto, dict) or not bruto.get("id"):
         return None
     if bruto.get("status") == "cancelled":
         return None
 
+    # se eu recusei o convite o evento n me interessa
     for convidado in bruto.get("attendees", []):
         if convidado.get("self") and convidado.get("responseStatus") == "declined":
             return None
@@ -24,6 +27,8 @@ def ler_evento(bruto, regras):
     if not isinstance(inicio, dict):
         return None
 
+    # evento com horario vem em dateTime e evento de dia inteiro vem so com date
+    # o horario sempre eh convertido pro fuso do regras.yaml
     try:
         if "dateTime" in inicio:
             data = datetime.fromisoformat(inicio["dateTime"].replace("Z", "+00:00")).astimezone(regras["fuso"])
@@ -53,8 +58,10 @@ def em_silencio(agora, regras):
     if inicio is None:
         return False
     hora = agora.time()
+    # silencio no mesmo dia tipo 12h ate 13h
     if inicio < fim:
         return inicio <= hora < fim
+    # silencio q vira a meia noite tipo 23h ate 7h
     return hora >= inicio or hora < fim
 
 
@@ -94,7 +101,9 @@ def mensagem_resumo(eventos, hoje, titulo, regras):
         linhas.append("Nenhum compromisso.")
         return "\n".join(linhas)
 
+    # eventos de dia inteiro primeiro e depois por horario
     ordenados = sorted(eventos, key=lambda evento: (not evento["dia_inteiro"], evento["inicio"]))
+    # limite de linhas pra mensagem n ficar gigante num dia cheio
     for evento in ordenados[:MAX_LINHAS_RESUMO]:
         horario = "Dia todo" if evento["dia_inteiro"] else f"{evento['inicio']:%H:%M}"
         destaque = " *(importante)*" if prioritario(evento, regras) else ""
@@ -114,7 +123,10 @@ def calcular_lembretes(eventos, agora, regras):
         if segundos < 0:
             continue
 
+        # arredonda pra cima pra faltando 9min50s aparecer 10 min
         minutos = math.ceil(segundos / 60)
+        # com lembretes [60, 15] um evento daqui 40 min ja passou do limite de 60
+        # e um daqui 10 min passou dos dois, ai vale so o menor pra n mandar os dois juntos
         alcancados = [limite for limite in regras["lembretes"] if minutos <= limite]
         if not alcancados:
             continue
@@ -122,6 +134,8 @@ def calcular_lembretes(eventos, agora, regras):
         if em_silencio(agora, regras) and not prioritario(evento, regras):
             continue
 
+        # a chave identifica o aviso no banco pra ele n repetir
+        # o horario entra na chave entao se o evento for remarcado gera aviso novo
         avisos.append(
             {
                 "chave": f"lembrete|{evento['id']}|{evento['inicio'].isoformat()}|{min(alcancados)}",
@@ -137,6 +151,8 @@ def calcular_resumos(eventos, agora, regras, agendas, forcar=False):
     if not forcar and not regras["resumo_inicio"] <= agora.time() < regras["resumo_fim"]:
         return []
 
+    # um resumo por agenda q foi lida com sucesso
+    # se o icloud falhou ele n entra aqui pra n mandar um nenhum compromisso falso
     resumos = []
     for agenda in agendas:
         do_dia = [e for e in eventos if e["origem"] == agenda and e["inicio"].date() == agora.date()]
@@ -145,6 +161,7 @@ def calcular_resumos(eventos, agora, regras, agendas, forcar=False):
         if len(agendas) > 1:
             titulo += f" · {NOMES_AGENDA[agenda]}"
 
+        # o resumo forcado da demo usa outra chave pra n gastar o resumo automatico do dia
         if forcar:
             chave = f"resumo-manual|{agora.isoformat(timespec='seconds')}|{agenda}"
         else:
