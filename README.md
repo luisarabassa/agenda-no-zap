@@ -292,7 +292,9 @@ Erro: The service refused the connection - perhaps it is offline
 Execução: 7
 ```
 
-<!-- Coloque aqui o print do WhatsApp: docs/img/whatsapp.png -->
+**Resumo do dia recebido no WhatsApp** (um por agenda, com o evento importante destacado):
+
+![Resumo do dia no WhatsApp](docs/img/whatsapp.png)
 
 **Resiliência na prática**: com o motor desligado, o nó falha (vermelho), o n8n tenta 3 vezes e o fluxo de erro manda o alerta acima:
 
