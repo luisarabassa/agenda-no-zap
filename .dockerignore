@@ -1,0 +1,7 @@
+.env
+.git
+dados
+docs
+n8n
+__pycache__
+.venv

@@ -1,0 +1,11 @@
+.env
+*.pem
+client_secret*.json
+
+dados/*
+!dados/.gitkeep
+
+__pycache__/
+*.pyc
+.venv/
+venv/

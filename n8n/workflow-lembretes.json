@@ -1,0 +1,421 @@
+{
+  "id": "AgendaNoZapMain1",
+  "name": "Agenda no Zap - Lembretes",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Agenda no Zap\n**Gatilho** (a cada 5 min ou webhook) → **Google Agenda** (OAuth2) → **Motor Python** (junta o **iCloud** via CalDAV, aplica regras YAML, histórico SQLite) → **WhatsApp** (WAHA) → **Confirmação** no motor.\n\nSe o WhatsApp falhar, o aviso **não** é confirmado: o motor manda de novo no próximo ciclo e o fluxo de erro registra e alerta.",
+        "height": 200,
+        "width": 520
+      },
+      "name": "Sobre o fluxo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ],
+      "id": "f40f0ac5-298b-5857-aa3d-96529e07d729"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "name": "A cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6d966346-3741-5249-8629-706e8ac3a854"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agenda-no-zap",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "name": "Webhook (disparo manual)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "0ce9ec33-57de-5b5a-92c6-68b8d710d6b2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cred-webhook-token",
+          "name": "Agenda no Zap - token do webhook"
+        }
+      },
+      "id": "0a9057d4-cfed-5454-afc3-20b7f70f4ec3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "tipo",
+              "type": "string",
+              "value": "={{ ['lembrete', 'resumo'].includes($json.body?.tipo) ? $json.body.tipo : 'automatico' }}"
+            },
+            {
+              "id": "a2",
+              "name": "forcar",
+              "type": "boolean",
+              "value": "={{ $json.body?.forcar === true }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Definir modo",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        100
+      ],
+      "id": "51df57f9-dfd6-5462-92c0-7d1181b0e592"
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "Agenda principal"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.startOf('day').toISO() }}",
+        "timeMax": "={{ $now.plus({ hours: 24 }).toISO() }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "name": "Buscar eventos no Google Agenda",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        460,
+        100
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cred-google-agenda",
+          "name": "Agenda no Zap - Google Agenda"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "id": "0f9f9e0c-e46f-518a-9c49-1db336a9490c"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "eventos",
+        "options": {}
+      },
+      "name": "Juntar eventos em lista",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        680,
+        100
+      ],
+      "id": "c6fc8e34-0413-5b3e-8035-cee70a9acd81"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://motor:8000/processar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { tipo: $('Definir modo').first().json.tipo, forcar: $('Definir modo').first().json.forcar, eventos: $json.eventos } }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "name": "Processar no motor Python",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cred-motor-apikey",
+          "name": "Agenda no Zap - chave do motor"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "id": "a9febe8c-46b3-5b1b-b17a-df20cecb9151"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.notificacoes.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Tem aviso para mandar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        100
+      ],
+      "id": "b3bbcd3a-a735-5bbb-9534-0e9e80b36db5"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "notificacoes",
+        "options": {}
+      },
+      "name": "Separar avisos",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        0
+      ],
+      "id": "8242e776-a414-5102-8990-f4c36263a322"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { text: $json.mensagem } }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "name": "Enviar no WhatsApp (WAHA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        0
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "cred-waha",
+          "name": "Agenda no Zap - WAHA (chave + destino)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "id": "21a74559-8783-5e09-99db-32d1b5622664"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://motor:8000/confirmar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Separar avisos').item.json }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Confirmar envio no motor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cred-motor-apikey",
+          "name": "Agenda no Zap - chave do motor"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "id": "b7327120-b013-572d-bf7f-d1631ac52766"
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Falha ao enviar no WhatsApp: {{ String($json.error?.message ?? 'resposta inesperada').slice(0, 300) }}"
+      },
+      "name": "Falha no envio do WhatsApp",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        150
+      ],
+      "id": "5703b1fa-3ae4-5751-b100-b4b4594f3492"
+    }
+  ],
+  "connections": {
+    "A cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Definir modo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (disparo manual)": {
+      "main": [
+        [
+          {
+            "node": "Definir modo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir modo": {
+      "main": [
+        [
+          {
+            "node": "Buscar eventos no Google Agenda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar eventos no Google Agenda": {
+      "main": [
+        [
+          {
+            "node": "Juntar eventos em lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar eventos em lista": {
+      "main": [
+        [
+          {
+            "node": "Processar no motor Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar no motor Python": {
+      "main": [
+        [
+          {
+            "node": "Tem aviso para mandar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem aviso para mandar?": {
+      "main": [
+        [
+          {
+            "node": "Separar avisos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Separar avisos": {
+      "main": [
+        [
+          {
+            "node": "Enviar no WhatsApp (WAHA)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar no WhatsApp (WAHA)": {
+      "main": [
+        [
+          {
+            "node": "Confirmar envio no motor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Falha no envio do WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "errorWorkflow": "AgendaNoZapErro1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,58 @@
+services:
+  motor:
+    build: .
+    env_file: .env
+    environment:
+      MOTOR_HOST: 0.0.0.0
+      REGRAS_PATH: /app/config/regras.yaml
+      BANCO_PATH: /app/dados/agenda.db
+      TZ: America/Sao_Paulo
+    volumes:
+      - ./config:/app/config:ro
+      - ./dados:/app/dados
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/saude')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  waha:
+    image: devlikeapro/waha:latest
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:?defina WAHA_API_KEY no .env}
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?defina WAHA_DASHBOARD_PASSWORD no .env}
+      WHATSAPP_SWAGGER_USERNAME: admin
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      TZ: America/Sao_Paulo
+    volumes:
+      - waha_sessoes:/app/.sessions
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.6
+    environment:
+      GENERIC_TIMEZONE: America/Sao_Paulo
+      TZ: America/Sao_Paulo
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?defina N8N_ENCRYPTION_KEY no .env}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false"
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_dados:/home/node/.n8n
+    depends_on:
+      motor:
+        condition: service_healthy
+      waha:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  n8n_dados:
+  waha_sessoes:

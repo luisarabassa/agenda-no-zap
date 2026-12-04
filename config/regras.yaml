@@ -1,0 +1,15 @@
+fuso_horario: America/Sao_Paulo
+
+lembretes_minutos: [60, 15]
+
+resumo:
+  horario: "07:00"
+  limite: "12:00"
+
+palavras_ignoradas: ["[sem aviso]", "bloqueio"]
+
+palavras_prioritarias: ["prova", "entrega", "entrevista", "tcc"]
+
+silencio:
+  inicio: "23:00"
+  fim: "07:00"

@@ -1,0 +1,106 @@
+{
+  "id": "AgendaNoZapErro1",
+  "name": "Agenda no Zap - Alerta de erro",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Quando o fluxo principal falhar",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "id": "be295d07-1fda-58aa-a4cd-187ed48eede2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://motor:8000/erros",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { origem: 'n8n: ' + $json.workflow.name, no: $json.execution?.lastNodeExecuted ?? 'desconhecido', mensagem: String($json.execution?.error?.message ?? 'sem mensagem').slice(0, 1000) } }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Registrar erro no motor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cred-motor-apikey",
+          "name": "Agenda no Zap - chave do motor"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "id": "ce7f27c1-04ca-5470-8622-1ed78c7806c1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { text: '⚠️ *Agenda no Zap falhou*\\nNó: ' + ($json.execution?.lastNodeExecuted ?? 'desconhecido') + '\\nErro: ' + String($json.execution?.error?.message ?? 'sem mensagem').slice(0, 300) + '\\nExecução: ' + ($json.execution?.id ?? '-') } }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "name": "Avisar falha no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        200
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "cred-waha",
+          "name": "Agenda no Zap - WAHA (chave + destino)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "id": "5eaa0b4d-4b69-5b17-a10e-af551bbdc19e"
+    }
+  ],
+  "connections": {
+    "Quando o fluxo principal falhar": {
+      "main": [
+        [
+          {
+            "node": "Registrar erro no motor",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar falha no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": []
+}
